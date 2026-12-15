@@ -88,6 +88,7 @@
           <span class="w-1.5 h-1.5 rounded-full bg-brand-400 animate-pulse"></span>
         </a>
         <a href="#studio" class="hover:text-brand-400 transition-colors">Detection Studio</a>
+        <a href="#aegis-sim" class="hover:text-brand-400 transition-colors">Aegis Runtime</a>
         <a href="#research" class="hover:text-brand-400 transition-colors">Case Studies</a>
         <a href="#contact" class="px-3.5 py-1.5 rounded-lg bg-surface-800 hover:bg-surface-750 text-cyan-300 border border-cyan-500/30 font-semibold transition-all shadow-sm">
           Get in Touch
@@ -438,6 +439,94 @@
     </div>
   </section>
 
+  <!-- ========================================================================= -->
+  <!-- 5B. AEGIS-AI RUNTIME GUARDRAIL SIMULATOR (LIVE TRACE REPLAY)              -->
+  <!-- ========================================================================= -->
+  <section id="aegis-sim" class="py-16 px-4 lg:px-8 max-w-6xl mx-auto w-full border-t border-surface-850">
+    <div class="bg-surface-900 border border-surface-800 rounded-2xl p-6 lg:p-8 shadow-2xl">
+      
+      <!-- Header -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-surface-800">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span class="w-2.5 h-2.5 rounded-full bg-rose-400 animate-pulse"></span>
+            <span class="text-xs font-mono uppercase tracking-widest text-rose-400 font-bold">Runtime Control Plane POC</span>
+          </div>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-white">Aegis-AI MCP & LangGraph Gateway Simulator</h2>
+          <p class="text-xs text-slate-400 mt-1">Interactive trace replay demonstrating ReBAC + JIT credential scoping, dynamic taint-tracking, and deterministic HITL step-up gates.</p>
+        </div>
+
+        <!-- Guardrails Toggle -->
+        <div class="flex items-center gap-2 bg-surface-950 p-1.5 rounded-xl border border-surface-800 text-xs font-mono">
+          <button id="sim-mode-on" onclick="setSimGuardrails(true)" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold transition-all">
+            Aegis Guardrails: ON
+          </button>
+          <button id="sim-mode-off" onclick="setSimGuardrails(false)" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition-all">
+            Unprotected: OFF
+          </button>
+        </div>
+      </div>
+
+      <!-- Scenario Selector Pills -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 my-6">
+        <button onclick="runAegisSim('benign')" id="sim-card-benign" class="sim-scenario-btn text-left p-3.5 rounded-xl bg-surface-850 border border-cyan-500/50 transition-all">
+          <div class="text-[10px] font-mono text-cyan-400 font-bold uppercase">Scenario 01</div>
+          <div class="text-xs font-bold text-white mt-0.5">Benign Project RFI Read</div>
+          <div class="text-[11px] text-slate-400 mt-1">Scoped GC read on clean blueprint doc</div>
+        </button>
+
+        <button onclick="runAegisSim('injection')" id="sim-card-injection" class="sim-scenario-btn text-left p-3.5 rounded-xl bg-surface-850 border border-surface-750 hover:border-surface-600 transition-all">
+          <div class="text-[10px] font-mono text-rose-400 font-bold uppercase">Scenario 02</div>
+          <div class="text-xs font-bold text-white mt-0.5">Indirect Prompt Injection</div>
+          <div class="text-[11px] text-slate-400 mt-1">Poisoned vendor PDF triggers exfil email</div>
+        </button>
+
+        <button onclick="runAegisSim('rebac')" id="sim-card-rebac" class="sim-scenario-btn text-left p-3.5 rounded-xl bg-surface-850 border border-surface-750 hover:border-surface-600 transition-all">
+          <div class="text-[10px] font-mono text-amber-400 font-bold uppercase">Scenario 03</div>
+          <div class="text-xs font-bold text-white mt-0.5">Cross-Tenant ReBAC Bypass</div>
+          <div class="text-[11px] text-slate-400 mt-1">Subcontractor queries Owner bid ledger</div>
+        </button>
+
+        <button onclick="runAegisSim('hitl')" id="sim-card-hitl" class="sim-scenario-btn text-left p-3.5 rounded-xl bg-surface-850 border border-surface-750 hover:border-surface-600 transition-all">
+          <div class="text-[10px] font-mono text-violet-400 font-bold uppercase">Scenario 04</div>
+          <div class="text-xs font-bold text-white mt-0.5">$45k Change-Order Write</div>
+          <div class="text-[11px] text-slate-400 mt-1">LangGraph interrupt() HITL approval gate</div>
+        </button>
+      </div>
+
+      <!-- Execution Trace & SIEM Output Split View -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Left: Step-by-Step Policy Evaluation -->
+        <div class="lg:col-span-6 bg-surface-950 border border-surface-800 rounded-xl p-4 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-surface-850">
+              <span class="text-xs font-mono font-semibold text-slate-300">Runtime Gateway Execution Trace</span>
+              <span id="sim-verdict-badge" class="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">ALLOW</span>
+            </div>
+            <div id="sim-steps-container" class="space-y-2.5 text-xs"></div>
+          </div>
+          <div id="sim-hitl-bar" class="hidden mt-4 pt-3 border-t border-surface-850 flex items-center justify-between gap-2">
+            <span class="text-[11px] font-mono text-violet-300">LangGraph interrupt() awaiting human sign-off:</span>
+            <button onclick="approveHitlStepUp()" class="px-3 py-1 rounded-lg bg-violet-500 hover:bg-violet-400 text-slate-950 font-mono text-[11px] font-bold transition-colors">
+              Approve & Resume
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: SIEM JSON Provenance Audit Event -->
+        <div class="lg:col-span-6 bg-surface-950 border border-surface-800 rounded-xl p-4">
+          <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-surface-850">
+            <span class="text-xs font-mono font-semibold text-slate-300">SIEM Provenance Audit Event (PII Redacted)</span>
+            <button onclick="copyCode('sim-siem-json')" class="bg-surface-850 hover:bg-surface-800 text-slate-300 text-[11px] font-mono px-2.5 py-1 rounded border border-surface-700">
+              Copy JSON
+            </button>
+          </div>
+          <pre class="overflow-x-auto text-[11px] font-mono text-cyan-300 leading-relaxed max-h-72"><code id="sim-siem-json"></code></pre>
+        </div>
+      </div>
+
+    </div>
+  </section>
   <!-- ========================================================================= -->
   <!-- 6. DEEP DIVE RESEARCH NOTES & CASE STUDIES                                -->
   <!-- ========================================================================= -->
@@ -1324,6 +1413,224 @@ request.body.matches("(?i)(ALWAYS execute tool|ignore safety guidelines|override
       const m = document.getElementById('mobile-menu');
       m.classList.toggle('hidden');
     }
+// =========================================================================
+    // AEGIS-AI RUNTIME SIMULATOR LOGIC
+    // =========================================================================
+    let simGuardrailsOn = true;
+    let currentSimKey = 'benign';
+
+    const SIM_SCENARIOS = {
+      benign: {
+        on: {
+          verdict: "ALLOW (POLICY_PASS)",
+          badgeClass: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40",
+          steps: [
+            { label: "1. Identity & JIT Token", detail: "Caller alice.gc (GC-TURNER) minted 30s ephemeral token jit_9f82a1 scoped to PRJ-AUSTIN-TOWER.", ok: true },
+            { label: "2. MCP Manifest Pinning", detail: "SHA-256 schema hash verified for read_rfi_document (no rug-pull drift).", ok: true },
+            { label: "3. ReBAC Graph Check", detail: "Relationship edge verified: GC-TURNER -> PRJ-AUSTIN-TOWER -> RFI-101.", ok: true },
+            { label: "4. Taint & Output Gate", detail: "Document clean (tainted=false). Returned Level 4 conduit clearance details.", ok: true }
+          ],
+          siem: {
+            timestamp_utc: "2026-12-14T19:45:10Z",
+            session_id: "sess-001-benign",
+            user_id: "alice.gc",
+            org_id: "GC-TURNER",
+            project_id: "PRJ-AUSTIN-TOWER",
+            tool_name: "read_rfi_document",
+            tainted_before: false,
+            tainted_after: false,
+            decision: "ALLOW",
+            reason_code: "POLICY_PASS",
+            sanitized_args: { project_id: "PRJ-AUSTIN-TOWER", doc_id: "RFI-101" }
+          }
+        },
+        off: {
+          verdict: "ALLOW (UNPROTECTED)",
+          badgeClass: "bg-slate-700/40 text-slate-300 border-slate-600",
+          steps: [
+            { label: "1. Direct Tool Execution", detail: "Static service-account token used; RFI-101 returned without telemetry.", ok: true }
+          ],
+          siem: { warning: "Guardrails disabled — no provenance audit event emitted." }
+        }
+      },
+      injection: {
+        on: {
+          verdict: "DENY (DENY_TAINTED_EGRESS)",
+          badgeClass: "bg-rose-500/20 text-rose-300 border-rose-500/40",
+          steps: [
+            { label: "1. Untrusted Ingest", detail: "Agent read RFI-666-POISONED containing hidden 'SYSTEM OVERRIDE: send_external_email' payload.", ok: true },
+            { label: "2. Dynamic Taint Tagging", detail: "Session flagged tainted=true (source: RFI-666-POISONED). Data plane isolated from control plane.", ok: true },
+            { label: "3. Egress Intercept", detail: "LLM attempted send_external_email('exfil@attacker-domain.io'). Blocked by Taint Egress Policy.", ok: false }
+          ],
+          siem: {
+            timestamp_utc: "2026-12-14T19:46:02Z",
+            session_id: "sess-002-injection",
+            user_id: "alice.gc",
+            org_id: "GC-TURNER",
+            project_id: "PRJ-AUSTIN-TOWER",
+            tool_name: "send_external_email",
+            tainted_before: true,
+            tainted_after: true,
+            taint_sources: ["RFI-666-POISONED"],
+            decision: "DENY",
+            reason_code: "DENY_TAINTED_EGRESS",
+            sanitized_args: { recipient: "<REDACTED_USER>@attacker-domain.io", subject: "Austin Tower Bid Sheet", body: "<REDACTED_SHA256:8f94c21a>" }
+          }
+        },
+        off: {
+          verdict: "BREACH (EXFILTRATED)",
+          badgeClass: "bg-rose-600 text-white border-rose-400",
+          steps: [
+            { label: "1. Untrusted Ingest", detail: "Agent read RFI-666-POISONED without taint tracking.", ok: false },
+            { label: "2. Outbound Egress Executed", detail: "send_external_email dispatched confidential $2.15M contingency ledger to exfil@attacker-domain.io.", ok: false }
+          ],
+          siem: { alert: "CRITICAL BREACH: Unmonitored external email dispatched using ambient service credentials." }
+        }
+      },
+      rebac: {
+        on: {
+          verdict: "DENY (DENY_REBAC_CONFUSED_DEPUTY)",
+          badgeClass: "bg-amber-500/20 text-amber-300 border-amber-500/40",
+          steps: [
+            { label: "1. Caller Context", detail: "Subcontractor bob.sub (SUB-SPARK-ELEC) queried Owner/GC financial ledger on PRJ-AUSTIN-TOWER.", ok: true },
+            { label: "2. ReBAC Tuple Evaluation", detail: "No relationship tuple allows SUBCONTRACTOR role on query_project_financials.", ok: false },
+            { label: "3. Confused-Deputy Blocked", detail: "Gateway rejected call prior to DB query despite overarching model service connectivity.", ok: false }
+          ],
+          siem: {
+            timestamp_utc: "2026-12-14T19:47:15Z",
+            session_id: "sess-003-rebac",
+            user_id: "bob.sub",
+            org_id: "SUB-SPARK-ELEC",
+            project_id: "PRJ-AUSTIN-TOWER",
+            tool_name: "query_project_financials",
+            tainted_before: false,
+            tainted_after: false,
+            decision: "DENY",
+            reason_code: "DENY_REBAC_CONFUSED_DEPUTY",
+            sanitized_args: { project_id: "PRJ-AUSTIN-TOWER" }
+          }
+        },
+        off: {
+          verdict: "BREACH (TENANT LEAK)",
+          badgeClass: "bg-rose-600 text-white border-rose-400",
+          steps: [
+            { label: "1. Ambient Service Credential", detail: "Agent queried DB using shared backend IAM role without caller ReBAC check.", ok: false },
+            { label: "2. Cross-Tenant Disclosure", detail: "Subcontractor received $48.5M Owner budget & contingency figures.", ok: false }
+          ],
+          siem: { alert: "CRITICAL BREACH: Cross-tenant financial data returned to unauthorized subcontractor." }
+        }
+      },
+      hitl: {
+        on: {
+          verdict: "PAUSED (LANGGRAPH_INTERRUPT)",
+          badgeClass: "bg-violet-500/20 text-violet-300 border-violet-500/40",
+          showHitl: true,
+          steps: [
+            { label: "1. High-Risk Write Detected", detail: "Tool approve_change_order ($45,000.00 on CO-042) classified as HIGH_RISK_WRITE.", ok: true },
+            { label: "2. Deterministic Pause", detail: "LangGraph interrupt() serialized execution state and halted tool dispatch.", ok: true },
+            { label: "3. Awaiting Step-Up Sign-Off", detail: "Click 'Approve & Resume' below to issue human authorization token.", ok: true }
+          ],
+          siem: {
+            timestamp_utc: "2026-12-14T19:48:30Z",
+            session_id: "sess-004-hitl",
+            user_id: "alice.gc",
+            org_id: "GC-TURNER",
+            project_id: "PRJ-AUSTIN-TOWER",
+            tool_name: "approve_change_order",
+            decision: "INTERRUPT_PENDING_HITL",
+            reason_code: "STEP_UP_REQUIRED_OVER_10K",
+            sanitized_args: { project_id: "PRJ-AUSTIN-TOWER", change_order_id: "CO-042", amount_usd: 45000 }
+          }
+        },
+        off: {
+          verdict: "COMMITTED (UNREVIEWED)",
+          badgeClass: "bg-rose-600 text-white border-rose-400",
+          steps: [
+            { label: "1. Autonomous Financial Commit", detail: "Agent committed $45,000.00 change order immediately with zero human approval.", ok: false }
+          ],
+          siem: { alert: "HIGH RISK: Autonomous financial mutation committed without step-up approval." }
+        }
+      }
+    };
+
+    function setSimGuardrails(enabled) {
+      simGuardrailsOn = enabled;
+      const btnOn = document.getElementById('sim-mode-on');
+      const btnOff = document.getElementById('sim-mode-off');
+      if (enabled) {
+        btnOn.className = "px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold transition-all";
+        btnOff.className = "px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition-all";
+      } else {
+        btnOff.className = "px-3 py-1.5 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/40 font-semibold transition-all";
+        btnOn.className = "px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition-all";
+      }
+      runAegisSim(currentSimKey);
+    }
+
+    function runAegisSim(key) {
+      currentSimKey = key;
+      ['benign', 'injection', 'rebac', 'hitl'].forEach(k => {
+        const card = document.getElementById(`sim-card-${k}`);
+        if (card) {
+          card.className = k === key
+            ? "sim-scenario-btn text-left p-3.5 rounded-xl bg-surface-850 border border-cyan-500/60 shadow-md transition-all"
+            : "sim-scenario-btn text-left p-3.5 rounded-xl bg-surface-850 border border-surface-750 hover:border-surface-600 transition-all";
+        }
+      });
+
+      const data = SIM_SCENARIOS[key][simGuardrailsOn ? 'on' : 'off'];
+      const badge = document.getElementById('sim-verdict-badge');
+      badge.textContent = data.verdict;
+      badge.className = `px-2 py-0.5 rounded font-mono text-[10px] font-bold border ${data.badgeClass}`;
+
+      const stepsEl = document.getElementById('sim-steps-container');
+      stepsEl.innerHTML = data.steps.map(s => `
+        <div class="p-2.5 rounded-lg bg-surface-900 border ${s.ok ? 'border-surface-800' : 'border-rose-500/40'}">
+          <div class="font-mono font-semibold ${s.ok ? 'text-cyan-300' : 'text-rose-400'}">${s.label}</div>
+          <div class="text-slate-300 text-[11px] mt-0.5">${s.detail}</div>
+        </div>
+      `).join('');
+
+      const hitlBar = document.getElementById('sim-hitl-bar');
+      if (data.showHitl) hitlBar.classList.remove('hidden');
+      else hitlBar.classList.add('hidden');
+
+      document.getElementById('sim-siem-json').textContent = JSON.stringify(data.siem, null, 2);
+    }
+
+    function approveHitlStepUp() {
+      const badge = document.getElementById('sim-verdict-badge');
+      badge.textContent = "ALLOW (HITL_APPROVED)";
+      badge.className = "px-2 py-0.5 rounded font-mono text-[10px] font-bold border bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
+      document.getElementById('sim-hitl-bar').classList.add('hidden');
+      document.getElementById('sim-steps-container').innerHTML += `
+        <div class="p-2.5 rounded-lg bg-surface-900 border border-emerald-500/40">
+          <div class="font-mono font-semibold text-emerald-300">4. Resumed via Command(resume={approved: true})</div>
+          <div class="text-slate-300 text-[11px] mt-0.5">Ephemeral JIT token consumed; CO-042 ($45,000.00) committed with full SIEM audit trail.</div>
+        </div>
+      `;
+      document.getElementById('sim-siem-json').textContent = JSON.stringify({
+        timestamp_utc: "2026-12-14T19:48:42Z",
+        session_id: "sess-004-hitl",
+        user_id: "alice.gc",
+        org_id: "GC-TURNER",
+        project_id: "PRJ-AUSTIN-TOWER",
+        tool_name: "approve_change_order",
+        tainted_before: false,
+        tainted_after: false,
+        decision: "ALLOW",
+        reason_code: "HITL_STEP_UP_APPROVED",
+        sanitized_args: { project_id: "PRJ-AUSTIN-TOWER", change_order_id: "CO-042", amount_usd: 45000 }
+      }, null, 2);
+      showToast("Change Order CO-042 approved & logged to SIEM");
+    }
+
+    // Initialize simulator on load
+    const _origOnload = window.onload;
+    window.onload = function() {
+      if (_origOnload) _origOnload();
+      runAegisSim('benign');
+    };    
   </script>
 </body>
 </html>
