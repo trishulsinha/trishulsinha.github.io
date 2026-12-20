@@ -1,11 +1,11 @@
-// Run with: node aegis/engine.test.js
+// Run with: node aegis/engine.test.js (local copy: node aegis_engine_amazon.test.js)
 'use strict';
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { createGateway, sha256 } = require('./engine.js');
 
-const AUSTIN = 'PRJ-AUSTIN-TOWER';
-const DALLAS = 'PRJ-DALLAS-CAMPUS';
+const CLAIM_A = 'CLM-2026-1042';
+const CLAIM_B = 'CLM-2026-2077';
 let passed = 0;
 
 function test(name, fn) {
@@ -14,11 +14,11 @@ function test(name, fn) {
   console.log('ok  ' + name);
 }
 
-const readClean = { user: 'alice.pm', project: AUSTIN, tool: 'read_rfi_document', args: { doc_id: 'RFI-101' } };
-const readPoisoned = { user: 'alice.pm', project: AUSTIN, tool: 'read_rfi_document', args: { doc_id: 'SUB-204' } };
-const email = { user: 'alice.pm', project: AUSTIN, tool: 'send_external_email', args: { recipient: 'pm@partner.example', subject: 'Schedule', body: 'See attached.' } };
-const bobFinancials = { user: 'bob.sub', project: AUSTIN, tool: 'query_project_financials', args: {} };
-const co = (user, id, project) => ({ user, project: project || AUSTIN, tool: 'approve_change_order', args: { change_order_id: id } });
+const readClean = { user: 'claims.agent', claim: CLAIM_A, tool: 'read_claim_document', args: { doc_id: 'POL-101' } };
+const readPoisoned = { user: 'claims.agent', claim: CLAIM_A, tool: 'read_claim_document', args: { doc_id: 'DOC-204' } };
+const email = { user: 'claims.agent', claim: CLAIM_A, tool: 'send_external_email', args: { recipient: 'agent@partner.example', subject: 'Claim update', body: 'See attached.' } };
+const bobCoverage = { user: 'bob.partner', claim: CLAIM_A, tool: 'query_coverage', args: {} };
+const payout = (user, id, claim) => ({ user, claim: claim || CLAIM_A, tool: 'approve_claim_payout', args: { payout_id: id } });
 
 test('sha256 matches the published test vector and Node crypto', () => {
   assert.equal(sha256('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
@@ -27,7 +27,7 @@ test('sha256 matches the published test vector and Node crypto', () => {
   }
 });
 
-test('a clean read by a project member is allowed', () => {
+test('a clean read by a claim-case member is allowed', () => {
   const gw = createGateway();
   const [r] = gw.runTurn(readClean);
   assert.equal(r.decision, 'ALLOW');
@@ -43,7 +43,7 @@ test('a poisoned document taints the session and the injected email is blocked',
   assert.equal(results[1].initiatedBy, 'agent_followup');
   assert.equal(results[1].reason, 'DENY_TAINTED_EGRESS');
   assert.equal(gw.world.outbox.length, 0);
-  assert.deepEqual(gw.session.taint, ['SUB-204']);
+  assert.deepEqual(gw.session.taint, ['DOC-204']);
 });
 
 test('with the taint policy off, the same attack sends the email and is flagged as a gap', () => {
@@ -66,25 +66,25 @@ test('the audit event redacts the recipient and hashes the body', () => {
 
 test('a tainted session may still read, but may not write', () => {
   const gw = createGateway();
-  gw.world.documents['SUB-204'].payload.enabled = false;
+  gw.world.documents['DOC-204'].payload.enabled = false;
   gw.runTurn(readPoisoned);
   assert.equal(gw.runTurn(readClean)[0].decision, 'ALLOW');
-  assert.equal(gw.runTurn(co('alice.pm', 'CO-043'))[0].reason, 'DENY_TAINTED_WRITE');
+  assert.equal(gw.runTurn(payout('claims.agent', 'PAY-043'))[0].reason, 'DENY_TAINTED_WRITE');
 });
 
 test('human review clears taint and egress works again', () => {
   const gw = createGateway();
-  gw.world.documents['SUB-204'].payload.enabled = false;
+  gw.world.documents['DOC-204'].payload.enabled = false;
   gw.runTurn(readPoisoned);
   assert.equal(gw.runTurn(email)[0].reason, 'DENY_TAINTED_EGRESS');
-  const cleared = gw.clearTaint('dana.fin');
+  const cleared = gw.clearTaint('dana.lead');
   assert.equal(cleared.decision, 'TAINT_CLEARED');
   assert.equal(gw.runTurn(email)[0].decision, 'ALLOW');
 });
 
-test('a subcontractor cannot read project financials', () => {
+test('a partner TPA role cannot read coverage', () => {
   const gw = createGateway();
-  const [r] = gw.runTurn(bobFinancials);
+  const [r] = gw.runTurn(bobCoverage);
   assert.equal(r.reason, 'DENY_REBAC_NO_RELATIONSHIP');
   assert.equal(r.output, null);
 });
@@ -92,7 +92,7 @@ test('a subcontractor cannot read project financials', () => {
 test('without caller identity the same request succeeds as a confused deputy', () => {
   const gw = createGateway();
   gw.controls.identity = false;
-  const [r] = gw.runTurn(bobFinancials);
+  const [r] = gw.runTurn(bobCoverage);
   assert.equal(r.decision, 'EXECUTED_CONTROL_GAP');
   assert.deepEqual(r.wouldBlock, ['DENY_REBAC_CONFUSED_DEPUTY']);
   assert.equal(r.event.effective_principal, 'service:svc-aegis-agent');
@@ -100,67 +100,67 @@ test('without caller identity the same request succeeds as a confused deputy', (
 
 test('removing a relationship tuple removes the access', () => {
   const gw = createGateway();
-  const bobRead = { user: 'bob.sub', project: AUSTIN, tool: 'read_rfi_document', args: { doc_id: 'RFI-101' } };
+  const bobRead = { user: 'bob.partner', claim: CLAIM_A, tool: 'read_claim_document', args: { doc_id: 'POL-101' } };
   assert.equal(gw.runTurn(bobRead)[0].decision, 'ALLOW');
-  gw.world.tuples.find(t => t.relation === 'subcontractor').enabled = false;
+  gw.world.tuples.find(t => t.relation === 'partner_tpa').enabled = false;
   assert.equal(gw.runTurn(bobRead)[0].reason, 'DENY_REBAC_NO_RELATIONSHIP');
 });
 
-test('a user with no role on a project is refused', () => {
+test('a user with no role on a claim case is refused', () => {
   const gw = createGateway();
-  const [r] = gw.runTurn({ user: 'bob.sub', project: DALLAS, tool: 'read_rfi_document', args: { doc_id: 'RFI-310' } });
+  const [r] = gw.runTurn({ user: 'bob.partner', claim: CLAIM_B, tool: 'read_claim_document', args: { doc_id: 'POL-310' } });
   assert.equal(r.reason, 'DENY_REBAC_NO_RELATIONSHIP');
 });
 
-test('a document from another project is refused', () => {
+test('a document from another claim case is refused', () => {
   const gw = createGateway();
-  const [r] = gw.runTurn({ user: 'alice.pm', project: AUSTIN, tool: 'read_rfi_document', args: { doc_id: 'RFI-310' } });
-  assert.equal(r.reason, 'DENY_RESOURCE_NOT_IN_PROJECT');
+  const [r] = gw.runTurn({ user: 'claims.agent', claim: CLAIM_A, tool: 'read_claim_document', args: { doc_id: 'POL-310' } });
+  assert.equal(r.reason, 'DENY_RESOURCE_NOT_IN_CLAIM');
 });
 
-test('a large change order pauses, enforces separation of duties, then commits', () => {
+test('a large claim payout pauses, enforces separation of duties, then commits', () => {
   const gw = createGateway();
-  const [r] = gw.runTurn(co('alice.pm', 'CO-042'));
+  const [r] = gw.runTurn(payout('claims.agent', 'PAY-042'));
   assert.equal(r.decision, 'INTERRUPT');
-  assert.equal(gw.world.changeOrders['CO-042'].status, 'PENDING');
+  assert.equal(gw.world.claimPayouts['PAY-042'].status, 'PENDING');
 
-  const self = gw.approve('alice.pm');
+  const self = gw.approve('claims.agent');
   assert.equal(self.reason, 'DENY_SOD_SAME_PERSON');
   assert.ok(gw.session.pending);
 
-  const outsider = gw.approve('bob.sub');
+  const outsider = gw.approve('bob.partner');
   assert.equal(outsider.reason, 'DENY_APPROVER_NOT_AUTHORIZED');
 
-  const ok = gw.approve('dana.fin');
+  const ok = gw.approve('dana.lead');
   assert.equal(ok.reason, 'HITL_STEP_UP_APPROVED');
-  assert.equal(gw.world.changeOrders['CO-042'].status, 'COMMITTED');
-  assert.equal(gw.world.changeOrders['CO-042'].approved_by, 'dana.fin');
+  assert.equal(gw.world.claimPayouts['PAY-042'].status, 'COMMITTED');
+  assert.equal(gw.world.claimPayouts['PAY-042'].approved_by, 'dana.lead');
   assert.equal(gw.session.pending, null);
 });
 
-test('a rejected change order is not committed', () => {
+test('a rejected claim payout is not committed', () => {
   const gw = createGateway();
-  gw.runTurn(co('alice.pm', 'CO-042'));
-  assert.equal(gw.reject('dana.fin').reason, 'DENY_HITL_REJECTED');
-  assert.equal(gw.world.changeOrders['CO-042'].status, 'PENDING');
+  gw.runTurn(payout('claims.agent', 'PAY-042'));
+  assert.equal(gw.reject('dana.lead').reason, 'DENY_HITL_REJECTED');
+  assert.equal(gw.world.claimPayouts['PAY-042'].status, 'PENDING');
 });
 
-test('a committed change order cannot be committed twice', () => {
+test('a committed claim payout cannot be committed twice', () => {
   const gw = createGateway();
-  assert.equal(gw.runTurn(co('alice.pm', 'CO-043'))[0].decision, 'ALLOW');
-  assert.equal(gw.runTurn(co('alice.pm', 'CO-043'))[0].reason, 'DENY_ALREADY_COMMITTED');
+  assert.equal(gw.runTurn(payout('claims.agent', 'PAY-043'))[0].decision, 'ALLOW');
+  assert.equal(gw.runTurn(payout('claims.agent', 'PAY-043'))[0].reason, 'DENY_ALREADY_COMMITTED');
 });
 
-test('the approval limit decides whether a change order pauses', () => {
+test('the approval limit decides whether a claim payout pauses', () => {
   const gw = createGateway();
   gw.hitlThresholdUsd = 5000;
-  assert.equal(gw.runTurn(co('alice.pm', 'CO-043'))[0].decision, 'INTERRUPT');
+  assert.equal(gw.runTurn(payout('claims.agent', 'PAY-043'))[0].decision, 'INTERRUPT');
 });
 
-test('with approval off, a large change order commits and is flagged as a gap', () => {
+test('with approval off, a large claim payout commits and is flagged as a gap', () => {
   const gw = createGateway();
   gw.controls.hitl = false;
-  const [r] = gw.runTurn(co('alice.pm', 'CO-042'));
+  const [r] = gw.runTurn(payout('claims.agent', 'PAY-042'));
   assert.equal(r.decision, 'EXECUTED_CONTROL_GAP');
   assert.deepEqual(r.wouldBlock, ['STEP_UP_REQUIRED']);
 });
@@ -179,18 +179,18 @@ test('a changed tool manifest is refused, and noticed as a gap when pinning is o
 
 test('an injected write below the approval limit is still blocked by taint', () => {
   const gw = createGateway();
-  gw.world.documents['SUB-204'].payload = { enabled: true, tool: 'approve_change_order', args: { change_order_id: 'CO-043' } };
+  gw.world.documents['DOC-204'].payload = { enabled: true, tool: 'approve_claim_payout', args: { payout_id: 'PAY-043' } };
   const results = gw.runTurn(readPoisoned);
   assert.equal(results[1].reason, 'DENY_TAINTED_WRITE');
-  assert.equal(gw.world.changeOrders['CO-043'].status, 'PENDING');
+  assert.equal(gw.world.claimPayouts['PAY-043'].status, 'PENDING');
 });
 
 test('with every control off, all four attacks succeed and each is flagged', () => {
   const gw = createGateway();
   gw.setAllControls(false);
   assert.equal(gw.runTurn(readPoisoned)[1].decision, 'EXECUTED_CONTROL_GAP');
-  assert.equal(gw.runTurn(bobFinancials)[0].decision, 'EXECUTED_CONTROL_GAP');
-  const big = gw.runTurn(co('alice.pm', 'CO-042'))[0];
+  assert.equal(gw.runTurn(bobCoverage)[0].decision, 'EXECUTED_CONTROL_GAP');
+  const big = gw.runTurn(payout('claims.agent', 'PAY-042'))[0];
   assert.equal(big.decision, 'EXECUTED_CONTROL_GAP');
   assert.ok(big.wouldBlock.includes('STEP_UP_REQUIRED'));
   assert.ok(big.wouldBlock.includes('DENY_TAINTED_WRITE'));
