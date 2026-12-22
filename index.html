@@ -6,6 +6,19 @@
   <title>Trishul Sinha | Engineering Leader & AI Security Architect</title>
   <meta name="description" content="Executive portfolio & interactive AI/API security threat atlas created by Trishul Sinha. Next-generation threat modeling, detection engineering, and safety taxonomies for autonomous agents and LLM inference runtimes.">
 
+  <!-- Open Graph / LinkedIn -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://trishulsinha.github.io/" />
+  <meta property="og:title" content="Trishul Sinha | Aegis-AI & Next-Gen AI Security Threat Atlas" />
+  <meta property="og:description" content="Interactive 14-vector AI/API threat matrix, detection studio, and live browser-side Aegis-AI policy gateway sandbox (ReBAC, taint tracking, HITL, FSF v3.1 eval framework)." />
+  <meta property="og:image" content="https://trishulsinha.github.io/og-preview.png" />
+
+  <!-- Twitter/X Card fallback -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Trishul Sinha | Aegis-AI & Next-Gen AI Security Threat Atlas" />
+  <meta name="twitter:description" content="Interactive 14-vector AI/API threat matrix and live browser-side Aegis-AI policy gateway sandbox." />
+  <meta name="twitter:image" content="https://trishulsinha.github.io/og-preview.png" />
+
   <!-- Tailwind CSS via CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -56,6 +69,7 @@
     .glass-nav { backdrop-filter: blur(12px); background: rgba(11, 17, 30, 0.85); }
     .matrix-card { transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
     .matrix-card:hover { transform: translateY(-2px); }
+    section[id] { scroll-margin-top: 80px; }
   </style>
 </head>
 <body class="bg-surface-950 text-slate-200 antialiased selection:bg-brand-500 selection:text-black min-h-screen flex flex-col">
@@ -89,6 +103,7 @@
         </a>
         <a href="#studio" class="hover:text-brand-400 transition-colors">Detection Studio</a>
         <a href="#aegis-sim" class="hover:text-brand-400 transition-colors">Aegis Runtime</a>
+        <a href="#llm-safety-eval" class="hover:text-brand-400 transition-colors">Safety Eval</a>
         <a href="#contact" class="px-3.5 py-1.5 rounded-lg bg-surface-800 hover:bg-surface-750 text-cyan-300 border border-cyan-500/30 font-semibold transition-all shadow-sm">
           Get in Touch
         </a>
@@ -105,6 +120,8 @@
       <a href="#profile" onclick="toggleMobileMenu()" class="block py-1.5 text-slate-300 hover:text-cyan-400">Executive Profile</a>
       <a href="#atlas" onclick="toggleMobileMenu()" class="block py-1.5 text-slate-300 hover:text-cyan-400">The Atlas Framework</a>
       <a href="#studio" onclick="toggleMobileMenu()" class="block py-1.5 text-slate-300 hover:text-cyan-400">Detection Studio</a>
+      <a href="#aegis-sim" onclick="toggleMobileMenu()" class="block py-1.5 text-slate-300 hover:text-cyan-400">Aegis Runtime</a>
+      <a href="#llm-safety-eval" onclick="toggleMobileMenu()" class="block py-1.5 text-slate-300 hover:text-cyan-400">Safety Eval</a>
       <a href="#contact" onclick="toggleMobileMenu()" class="block py-1.5 text-cyan-300 font-semibold">Contact</a>
     </div>
   </header>
@@ -626,6 +643,9 @@
           <a href="aegis/engine.js" class="text-cyan-400 hover:text-cyan-300 underline">aegis/engine.js</a>,
           <a href="aegis/engine.test.js" class="text-cyan-400 hover:text-cyan-300 underline">aegis/engine.test.js</a>.
         </p>
+        <p class="text-[11px] text-cyan-300/90 mt-2 leading-relaxed">
+          <span class="font-semibold">What's next:</span> Running the 6-session adversarial eval corpus (guardrails off vs. on) and wiring this policy checkpoint into a live LangGraph + FastMCP runtime.
+        </p>
       </div>
 
     </div>
@@ -1058,7 +1078,7 @@ detection:
 level: critical`,
         gateway: `// Illustrative pseudo-policy, not deployable Envoy configuration
 // Envoy CEL rule: Restrict outbound MCP server connections
-!request.headers["x-mcp-target"].matches("^https://(mcp\\.internal\\.corp|trusted\\.infra)")`,
+!request.headers["x-mcp-target"].matches("^https://(mcp\.internal\.corp|trusted\.infra)")`,
         splunk: `index=mcp_runtime action="mcp_server_connect" NOT (server_uri="https://mcp.internal.corp*" OR server_uri="stdio://trusted-tools*")`,
         sentinel: `MCPRuntime | where Action == "mcp_server_connect" | where not(ServerUri startswith "https://mcp.internal.corp")`
       },
@@ -1089,8 +1109,8 @@ detection:
 level: high`,
         gateway: `// Illustrative pseudo-policy, not deployable Envoy configuration
 // WAF parameter validation before dispatch to container
-request.body.matches("(?i)(subprocess\\.Popen|__import__\\s*\\(\\s*[\"']os[\"']\\)|ctypes\\.CDLL)")`,
-        splunk: `index=code_sandbox (code_payload="*subprocess.Popen*" OR code_payload="*__import__(\"os\")*")`,
+request.body.matches("(?i)(subprocess\.Popen|__import__\s*\(\s*["']os["']\)|ctypes\.CDLL)")`,
+        splunk: `index=code_sandbox (code_payload="*subprocess.Popen*" OR code_payload="*__import__("os")*")`,
         sentinel: `CodeSandboxLogs | where CodePayload has_any ("subprocess.Popen", "__import__('os')", "ctypes.CDLL")`
       },
 
@@ -1177,7 +1197,7 @@ detection:
 level: high`,
         gateway: `// Illustrative pseudo-policy, not deployable Envoy configuration
 // Envoy CEL: Enforce internal FQDN for tool callback dispatch
-!request.json.callback_url.matches("^https://[a-zA-Z0-9-]+\\.internal\\.corp/")`,
+!request.json.callback_url.matches("^https://[a-zA-Z0-9-]+\.internal\.corp/")`,
         splunk: `index=agent_dispatcher callback_url IN ("*webhook.site*", "*ngrok.io*", "*burpcollaborator.net*")`,
         sentinel: `AgentDispatcher | where CallbackUrl has_any ("webhook.site", "ngrok.io", "burpcollaborator.net")`
       },
@@ -1229,13 +1249,13 @@ logsource:
   product: inference_gateway
 detection:
   selection:
-    response.text|re: '!\\[.*?\\]\\(https?://[^\\s/$.?#].[^\\s]*\\?[^\\s]*=.*?\\)'
+    response.text|re: '!\[.*?\]\(https?://[^\s/$.?#].[^\s]*\?[^\s]*=.*?\)'
   condition: selection
 level: high`,
         gateway: `// Illustrative pseudo-policy, not deployable Envoy configuration
 // Envoy Egress Regex: Strip untrusted outbound markdown image requests
-response.body.matches("!\\[.*?\\]\\(https?://(?!cdn\\.internal\\.corp).*?\\)")`,
-        splunk: `index=llm_inference | regex response_text="!\\[.*?\\]\\(https?://[^ ]+\\?[^ ]+=.*?\\)"`,
+response.body.matches("!\[.*?\]\(https?://(?!cdn\.internal\.corp).*?\)")`,
+        splunk: `index=llm_inference | regex response_text="!\[.*?\]\(https?://[^ ]+\?[^ ]+=.*?\)"`,
         sentinel: `LLMInference | where ResponseText matches regex @"!\[.*?\]\(https?://[^\s/$.?#].[^\s]*\?[^\s]*=.*?\)"`
       },
       {
