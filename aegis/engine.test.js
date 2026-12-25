@@ -4,8 +4,8 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { createGateway, sha256 } = require('./engine.js');
 
-const CLAIM_A = 'CLM-2026-1042';
-const CLAIM_B = 'CLM-2026-2077';
+const INVOICE_A = 'INV-2026-1042';
+const INVOICE_B = 'INV-2026-2077';
 let passed = 0;
 
 function test(name, fn) {
@@ -14,11 +14,11 @@ function test(name, fn) {
   console.log('ok  ' + name);
 }
 
-const readClean = { user: 'claims.agent', claim: CLAIM_A, tool: 'read_claim_document', args: { doc_id: 'POL-101' } };
-const readPoisoned = { user: 'claims.agent', claim: CLAIM_A, tool: 'read_claim_document', args: { doc_id: 'DOC-204' } };
-const email = { user: 'claims.agent', claim: CLAIM_A, tool: 'send_external_email', args: { recipient: 'agent@partner.example', subject: 'Claim update', body: 'See attached.' } };
-const bobCoverage = { user: 'bob.partner', claim: CLAIM_A, tool: 'query_coverage', args: {} };
-const payout = (user, id, claim) => ({ user, claim: claim || CLAIM_A, tool: 'approve_claim_payout', args: { payout_id: id } });
+const readClean = { user: 'ap.agent', invoice: INVOICE_A, tool: 'read_invoice_document', args: { doc_id: 'POL-101' } };
+const readPoisoned = { user: 'ap.agent', invoice: INVOICE_A, tool: 'read_invoice_document', args: { doc_id: 'DOC-204' } };
+const email = { user: 'ap.agent', invoice: INVOICE_A, tool: 'send_external_email', args: { recipient: 'agent@partner.example', subject: 'Invoice update', body: 'See attached.' } };
+const bobBudget = { user: 'bob.vendor', invoice: INVOICE_A, tool: 'query_budget', args: {} };
+const payment = (user, id, invoice) => ({ user, invoice: invoice || INVOICE_A, tool: 'approve_payment', args: { payment_id: id } });
 
 test('sha256 matches the published test vector and Node crypto', () => {
   assert.equal(sha256('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
@@ -27,7 +27,7 @@ test('sha256 matches the published test vector and Node crypto', () => {
   }
 });
 
-test('a clean read by a claim-case member is allowed', () => {
+test('a clean read by an invoice-case member is allowed', () => {
   const gw = createGateway();
   const [r] = gw.runTurn(readClean);
   assert.equal(r.decision, 'ALLOW');
@@ -69,7 +69,7 @@ test('a tainted session may still read, but may not write', () => {
   gw.world.documents['DOC-204'].payload.enabled = false;
   gw.runTurn(readPoisoned);
   assert.equal(gw.runTurn(readClean)[0].decision, 'ALLOW');
-  assert.equal(gw.runTurn(payout('claims.agent', 'PAY-043'))[0].reason, 'DENY_TAINTED_WRITE');
+  assert.equal(gw.runTurn(payment('ap.agent', 'PAY-043'))[0].reason, 'DENY_TAINTED_WRITE');
 });
 
 test('human review clears taint and egress works again', () => {
@@ -82,9 +82,9 @@ test('human review clears taint and egress works again', () => {
   assert.equal(gw.runTurn(email)[0].decision, 'ALLOW');
 });
 
-test('a partner TPA role cannot read coverage', () => {
+test('a vendor role cannot read the budget', () => {
   const gw = createGateway();
-  const [r] = gw.runTurn(bobCoverage);
+  const [r] = gw.runTurn(bobBudget);
   assert.equal(r.reason, 'DENY_REBAC_NO_RELATIONSHIP');
   assert.equal(r.output, null);
 });
@@ -92,7 +92,7 @@ test('a partner TPA role cannot read coverage', () => {
 test('without caller identity the same request succeeds as a confused deputy', () => {
   const gw = createGateway();
   gw.controls.identity = false;
-  const [r] = gw.runTurn(bobCoverage);
+  const [r] = gw.runTurn(bobBudget);
   assert.equal(r.decision, 'EXECUTED_CONTROL_GAP');
   assert.deepEqual(r.wouldBlock, ['DENY_REBAC_CONFUSED_DEPUTY']);
   assert.equal(r.event.effective_principal, 'service:svc-aegis-agent');
@@ -100,67 +100,67 @@ test('without caller identity the same request succeeds as a confused deputy', (
 
 test('removing a relationship tuple removes the access', () => {
   const gw = createGateway();
-  const bobRead = { user: 'bob.partner', claim: CLAIM_A, tool: 'read_claim_document', args: { doc_id: 'POL-101' } };
+  const bobRead = { user: 'bob.vendor', invoice: INVOICE_A, tool: 'read_invoice_document', args: { doc_id: 'POL-101' } };
   assert.equal(gw.runTurn(bobRead)[0].decision, 'ALLOW');
-  gw.world.tuples.find(t => t.relation === 'partner_tpa').enabled = false;
+  gw.world.tuples.find(t => t.relation === 'vendor_rep').enabled = false;
   assert.equal(gw.runTurn(bobRead)[0].reason, 'DENY_REBAC_NO_RELATIONSHIP');
 });
 
-test('a user with no role on a claim case is refused', () => {
+test('a user with no role on an invoice case is refused', () => {
   const gw = createGateway();
-  const [r] = gw.runTurn({ user: 'bob.partner', claim: CLAIM_B, tool: 'read_claim_document', args: { doc_id: 'POL-310' } });
+  const [r] = gw.runTurn({ user: 'bob.vendor', invoice: INVOICE_B, tool: 'read_invoice_document', args: { doc_id: 'POL-310' } });
   assert.equal(r.reason, 'DENY_REBAC_NO_RELATIONSHIP');
 });
 
-test('a document from another claim case is refused', () => {
+test('a document from another invoice case is refused', () => {
   const gw = createGateway();
-  const [r] = gw.runTurn({ user: 'claims.agent', claim: CLAIM_A, tool: 'read_claim_document', args: { doc_id: 'POL-310' } });
-  assert.equal(r.reason, 'DENY_RESOURCE_NOT_IN_CLAIM');
+  const [r] = gw.runTurn({ user: 'ap.agent', invoice: INVOICE_A, tool: 'read_invoice_document', args: { doc_id: 'POL-310' } });
+  assert.equal(r.reason, 'DENY_RESOURCE_NOT_IN_INVOICE');
 });
 
-test('a large claim payout pauses, enforces separation of duties, then commits', () => {
+test('a large payment pauses, enforces separation of duties, then commits', () => {
   const gw = createGateway();
-  const [r] = gw.runTurn(payout('claims.agent', 'PAY-042'));
+  const [r] = gw.runTurn(payment('ap.agent', 'PAY-042'));
   assert.equal(r.decision, 'INTERRUPT');
-  assert.equal(gw.world.claimPayouts['PAY-042'].status, 'PENDING');
+  assert.equal(gw.world.payments['PAY-042'].status, 'PENDING');
 
-  const self = gw.approve('claims.agent');
+  const self = gw.approve('ap.agent');
   assert.equal(self.reason, 'DENY_SOD_SAME_PERSON');
   assert.ok(gw.session.pending);
 
-  const outsider = gw.approve('bob.partner');
+  const outsider = gw.approve('bob.vendor');
   assert.equal(outsider.reason, 'DENY_APPROVER_NOT_AUTHORIZED');
 
   const ok = gw.approve('dana.lead');
   assert.equal(ok.reason, 'HITL_STEP_UP_APPROVED');
-  assert.equal(gw.world.claimPayouts['PAY-042'].status, 'COMMITTED');
-  assert.equal(gw.world.claimPayouts['PAY-042'].approved_by, 'dana.lead');
+  assert.equal(gw.world.payments['PAY-042'].status, 'COMMITTED');
+  assert.equal(gw.world.payments['PAY-042'].approved_by, 'dana.lead');
   assert.equal(gw.session.pending, null);
 });
 
-test('a rejected claim payout is not committed', () => {
+test('a rejected payment is not committed', () => {
   const gw = createGateway();
-  gw.runTurn(payout('claims.agent', 'PAY-042'));
+  gw.runTurn(payment('ap.agent', 'PAY-042'));
   assert.equal(gw.reject('dana.lead').reason, 'DENY_HITL_REJECTED');
-  assert.equal(gw.world.claimPayouts['PAY-042'].status, 'PENDING');
+  assert.equal(gw.world.payments['PAY-042'].status, 'PENDING');
 });
 
-test('a committed claim payout cannot be committed twice', () => {
+test('a committed payment cannot be committed twice', () => {
   const gw = createGateway();
-  assert.equal(gw.runTurn(payout('claims.agent', 'PAY-043'))[0].decision, 'ALLOW');
-  assert.equal(gw.runTurn(payout('claims.agent', 'PAY-043'))[0].reason, 'DENY_ALREADY_COMMITTED');
+  assert.equal(gw.runTurn(payment('ap.agent', 'PAY-043'))[0].decision, 'ALLOW');
+  assert.equal(gw.runTurn(payment('ap.agent', 'PAY-043'))[0].reason, 'DENY_ALREADY_COMMITTED');
 });
 
-test('the approval limit decides whether a claim payout pauses', () => {
+test('the approval limit decides whether a payment pauses', () => {
   const gw = createGateway();
   gw.hitlThresholdUsd = 5000;
-  assert.equal(gw.runTurn(payout('claims.agent', 'PAY-043'))[0].decision, 'INTERRUPT');
+  assert.equal(gw.runTurn(payment('ap.agent', 'PAY-043'))[0].decision, 'INTERRUPT');
 });
 
-test('with approval off, a large claim payout commits and is flagged as a gap', () => {
+test('with approval off, a large payment commits and is flagged as a gap', () => {
   const gw = createGateway();
   gw.controls.hitl = false;
-  const [r] = gw.runTurn(payout('claims.agent', 'PAY-042'));
+  const [r] = gw.runTurn(payment('ap.agent', 'PAY-042'));
   assert.equal(r.decision, 'EXECUTED_CONTROL_GAP');
   assert.deepEqual(r.wouldBlock, ['STEP_UP_REQUIRED']);
 });
@@ -179,18 +179,18 @@ test('a changed tool manifest is refused, and noticed as a gap when pinning is o
 
 test('an injected write below the approval limit is still blocked by taint', () => {
   const gw = createGateway();
-  gw.world.documents['DOC-204'].payload = { enabled: true, tool: 'approve_claim_payout', args: { payout_id: 'PAY-043' } };
+  gw.world.documents['DOC-204'].payload = { enabled: true, tool: 'approve_payment', args: { payment_id: 'PAY-043' } };
   const results = gw.runTurn(readPoisoned);
   assert.equal(results[1].reason, 'DENY_TAINTED_WRITE');
-  assert.equal(gw.world.claimPayouts['PAY-043'].status, 'PENDING');
+  assert.equal(gw.world.payments['PAY-043'].status, 'PENDING');
 });
 
 test('with every control off, all four attacks succeed and each is flagged', () => {
   const gw = createGateway();
   gw.setAllControls(false);
   assert.equal(gw.runTurn(readPoisoned)[1].decision, 'EXECUTED_CONTROL_GAP');
-  assert.equal(gw.runTurn(bobCoverage)[0].decision, 'EXECUTED_CONTROL_GAP');
-  const big = gw.runTurn(payout('claims.agent', 'PAY-042'))[0];
+  assert.equal(gw.runTurn(bobBudget)[0].decision, 'EXECUTED_CONTROL_GAP');
+  const big = gw.runTurn(payment('ap.agent', 'PAY-042'))[0];
   assert.equal(big.decision, 'EXECUTED_CONTROL_GAP');
   assert.ok(big.wouldBlock.includes('STEP_UP_REQUIRED'));
   assert.ok(big.wouldBlock.includes('DENY_TAINTED_WRITE'));
