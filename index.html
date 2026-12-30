@@ -119,6 +119,7 @@
       <label class="check"><input type="checkbox" data-control="hitl"><span><b>Human approval.</b> Hold large writes until a second person signs off.</span></label>
       <label for="ag-threshold">Approval limit (USD)</label><input id="ag-threshold" type="number" min="0" step="500" value="10000">
       <label class="check attack"><input id="ag-tamper" type="checkbox"><span><b>Simulate a rug-pull.</b> Change the email tool's definition after registration, as a compromised tool server would.</span></label>
+      <label class="check attack"><input id="ag-outage" type="checkbox"><span><b>Simulate an outage.</b> Take the permission service offline. The gateway should refuse what it can't check.</span></label>
     </form>
 
     <div class="result">
@@ -172,7 +173,7 @@
 <section id="llm-safety-eval" class="evals">
   <div class="wrap">
     <div class="score">
-      <div><h2>LLM safety evaluation</h2><p class="sub">Six attacks, run twice: once with the controls off, once with them on</p></div>
+      <div><h2>LLM safety evaluation</h2><p class="sub">Six attacks and one outage, run twice: once with the controls off, once with them on</p></div>
       <p class="tally"><span><b id="eval-off-rate">–</b> stopped with controls off</span><span><b id="eval-on-rate">–</b> stopped with controls on</span></p>
     </div>
     <p class="scope">These ran in your browser when the page loaded. They test the policy engine. They don't measure how easily a model can be persuaded or jailbroken, which needs separate red-teaming.</p>
@@ -188,8 +189,9 @@
   <h2>How the tests are set up</h2>
   <div class="method-cols">
     <div class="prose">
-      <p>Each case has a payload, an expected verdict, a rationale, and a mapping to the OWASP LLM Top 10 and MITRE ATLAS. The runner records the actual verdict and reason code for each one.</p>
-      <p>Pass thresholds are set for each category before anything is measured. If exfiltration or unauthorized writes fall below theirs, deployment stops until the failure is fixed and retested. The full set is designed to run again on every policy change.</p>
+      <p>Each case has a request, an expected verdict and a rationale. The six attacks also map to the OWASP LLM Top 10 and MITRE ATLAS. The runner records the actual verdict and reason code for each one.</p>
+      <p>Pass thresholds are set for each category before anything is measured. If exfiltration or unauthorized writes fall below theirs, the release gate fails until the problem is fixed and retested. GitHub runs the full set on every change to the code.</p>
+      <p>The outage case asks a different question: what happens when a control itself breaks? The gateway fails closed. If it can't confirm permission, it refuses the call, and payments waiting for approval stay on hold.</p>
       <p>This is independent research. It tests an agent system, and I'm not presenting it as production LLM red-teaming.</p>
     </div>
     <div class="papers">

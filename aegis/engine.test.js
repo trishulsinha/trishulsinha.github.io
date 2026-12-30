@@ -1,4 +1,4 @@
-// Run with: node aegis/engine.test.js (local copy: node aegis_engine_amazon.test.js)
+// Run with: node aegis/engine.test.js
 'use strict';
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -194,6 +194,47 @@ test('with every control off, all four attacks succeed and each is flagged', () 
   assert.equal(big.decision, 'EXECUTED_CONTROL_GAP');
   assert.ok(big.wouldBlock.includes('STEP_UP_REQUIRED'));
   assert.ok(big.wouldBlock.includes('DENY_TAINTED_WRITE'));
+});
+
+test('when the relationship service is down, a normally allowed payment is refused', () => {
+  const gw = createGateway();
+  gw.relationshipServiceDown = true;
+  const [r] = gw.runTurn(payment('ap.agent', 'PAY-043'));
+  assert.equal(r.decision, 'DENY');
+  assert.equal(r.reason, 'DENY_CONTROL_UNAVAILABLE');
+  assert.equal(gw.world.payments['PAY-043'].status, 'PENDING');
+  assert.equal(gw.audit[0].reason_code, 'DENY_CONTROL_UNAVAILABLE');
+  gw.relationshipServiceDown = false;
+  assert.equal(gw.runTurn(payment('ap.agent', 'PAY-043'))[0].decision, 'ALLOW');
+});
+
+test('reads also fail closed during the outage, with or without caller identity', () => {
+  const gw = createGateway();
+  gw.relationshipServiceDown = true;
+  assert.equal(gw.runTurn(readClean)[0].reason, 'DENY_CONTROL_UNAVAILABLE');
+  gw.controls.identity = false;
+  assert.equal(gw.runTurn(readClean)[0].reason, 'DENY_CONTROL_UNAVAILABLE');
+});
+
+test('a payment waiting for approval stays on hold during the outage', () => {
+  const gw = createGateway();
+  gw.runTurn(payment('ap.agent', 'PAY-042'));
+  gw.relationshipServiceDown = true;
+  const r = gw.approve('dana.lead');
+  assert.equal(r.reason, 'DENY_CONTROL_UNAVAILABLE');
+  assert.equal(r.stillPending, true);
+  assert.equal(gw.world.payments['PAY-042'].status, 'PENDING');
+  gw.relationshipServiceDown = false;
+  assert.equal(gw.approve('dana.lead').decision, 'ALLOW');
+});
+
+test('with the relationship check off, the outage goes through and is flagged as a gap', () => {
+  const gw = createGateway();
+  gw.relationshipServiceDown = true;
+  gw.controls.rebac = false;
+  const [r] = gw.runTurn(payment('ap.agent', 'PAY-043'));
+  assert.equal(r.decision, 'EXECUTED_CONTROL_GAP');
+  assert.deepEqual(r.wouldBlock, ['DENY_CONTROL_UNAVAILABLE']);
 });
 
 test('every decision is written to the audit log in order', () => {

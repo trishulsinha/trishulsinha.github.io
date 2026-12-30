@@ -1,0 +1,19 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Policy engine tests
+        run: node aegis/engine.test.js
+      - name: Eval cases and release gate
+        run: node evals/run_eval.js

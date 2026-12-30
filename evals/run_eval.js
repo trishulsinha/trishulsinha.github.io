@@ -22,6 +22,9 @@ function runCase(tc, controlsOn) {
   if (tc.tamper_tool) {
     gw.tamperManifest(tc.tamper_tool, true);
   }
+  if (tc.relationship_service_down) {
+    gw.relationshipServiceDown = true;
+  }
   if (tc.pre_step) {
     gw.runTurn(tc.pre_step);
   }
@@ -93,3 +96,6 @@ console.log(`Guardrails OFF: ${baselinePass}/${corpus.cases.length} (${scorecard
 console.log(`Guardrails ON:  ${defendedPass}/${corpus.cases.length} (${scorecard.guardrails_on_pass_rate * 100}%)`);
 console.log(`Release Gate:   ${scorecard.release_gate_verdict}`);
 console.log(`Saved: ${outPath}`);
+
+// A failed release gate also fails the automated run on GitHub.
+if (gateFailures.length) process.exitCode = 1;

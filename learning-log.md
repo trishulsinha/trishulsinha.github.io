@@ -4,6 +4,16 @@ A running log of experiments, paper takeaways, and weekly updates for `trishulsi
 
 ---
 
+## 2026-12-30 — What happens when a control itself fails?
+- **Prompt:** A [TIME opinion piece](https://time.com/article/2026/12/24/admiral-ceo-what-to-do-now-cyber-threats/) on AI and cybersecurity urged leaders to rehearse failure and keep testing their defenses. It is about organizations rather than agent gateways, but the question carries over.
+- **Added:**
+  - A simulated outage of the permission service. The gateway fails closed: it refuses calls it can't check, and payments waiting for approval stay on hold.
+  - A seventh eval case, `control_outage`, plus four engine tests.
+  - A GitHub Actions workflow that runs the tests and evals on every push.
+- **Trade-off:** Failing closed also stops legitimate work during an outage. A real system would need a rehearsed manual fallback.
+
+---
+
 ## 2026-12-22 — Structuring the Privacy → Security → LLM Safety Workbook
 - **Goal:** Shift from a single static portfolio page to an active engineering workbook with runnable artifacts.
 - **Added:**

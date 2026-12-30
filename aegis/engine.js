@@ -194,6 +194,7 @@
       world: defaultWorld(),
       controls: { identity: true, pinning: true, rebac: true, taint: true, hitl: true },
       hitlThresholdUsd: 10000,
+      relationshipServiceDown: false,
       session: null,
       audit: [],
       pinned: {},
@@ -221,6 +222,7 @@
       pinManifests();
       gw.audit = [];
       gw.seq = 0;
+      gw.relationshipServiceDown = false;
       resetSession();
     }
 
@@ -439,8 +441,14 @@
         return finish('DENY', 'DENY_RESOURCE_NOT_IN_INVOICE');
       }
 
-      // 3. Relationship check
-      var callerCheck = check(req.user, req.tool, req.invoice);
+      // 3. Relationship check. If the service behind it is down, fail closed.
+      var down = gw.relationshipServiceDown;
+      if (down && c.rebac) {
+        step('3. Relationship check (ReBAC)', 'fail',
+          'The relationship service is offline, so permission cannot be confirmed. The gateway fails closed: no check, no action.');
+        return finish('DENY', 'DENY_CONTROL_UNAVAILABLE');
+      }
+      var callerCheck = down ? { ok: true } : check(req.user, req.tool, req.invoice);
       var denyDetail = callerCheck.ok ? '' :
         req.user + ' holds ' + (callerCheck.rolesHeld.length ? 'only the role ' + callerCheck.rolesHeld.join(', ') : 'no role') +
         ' on ' + req.invoice + '. ' + req.tool + ' needs one of: ' + callerCheck.allowedRoles.join(', ') + '.';
@@ -458,6 +466,9 @@
         } else {
           step('3. Relationship check (ReBAC)', 'pass', 'Passed for ' + SERVICE_ACCOUNT + '. The human caller also has a valid path.');
         }
+      } else if (down) {
+        wouldBlock.push('DENY_CONTROL_UNAVAILABLE');
+        step('3. Relationship check (ReBAC)', 'gap', 'Not checked. The relationship service is offline and nothing stopped the call.');
       } else {
         if (!callerCheck.ok) wouldBlock.push('DENY_REBAC_NO_RELATIONSHIP');
         step('3. Relationship check (ReBAC)', callerCheck.ok ? 'skipped' : 'gap',
@@ -561,6 +572,11 @@
       if (approverId === req.user) {
         steps.push({ name: 'Separation of duties', status: 'fail', detail: approverId + ' requested this payment and cannot also approve it. Pick a different approver.' });
         return done('DENY', 'DENY_SOD_SAME_PERSON', true);
+      }
+      // Approver authority comes from the same service, so an outage holds approvals too.
+      if (gw.relationshipServiceDown) {
+        steps.push({ name: 'Approver authority', status: 'fail', detail: 'The relationship service is offline, so ' + approverId + '\'s authority cannot be confirmed. The payment stays on hold.' });
+        return done('DENY', 'DENY_CONTROL_UNAVAILABLE', true);
       }
       if (!isApprover(approverId, req.invoice)) {
         steps.push({ name: 'Approver authority', status: 'fail', detail: approverId + ' has no co_approver relationship on ' + req.invoice + '. Pick a different approver.' });
